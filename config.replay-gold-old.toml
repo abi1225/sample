@@ -1,0 +1,216 @@
+# Free live Level 2: Binance XAUUSDT gold perpetual, no API key.
+#   python -m bot serve -c config.gold-perp.toml --port 8787
+# Paper execution against real depth; switch execution.mode to "live" only when
+# you are ready to send orders to MT5 (feed and execution are independent).
+
+[symbol]
+name = "XAUUSD"          # the signal venue's name for gold
+broker_symbol = ""        # empty = ask MT5 (XAUUSD / GOLD / XAUUSDm / GOLD# ...)
+tick_size = 0.01
+tick_value = 1.0
+lot_step = 0.01
+min_lot = 0.01
+max_lot = 5.0
+digits = 2
+
+[feed]
+type = "csv"
+depth = 20
+poll_interval_ms = 0
+csv_path = "data/replay_xauusd_l2.csv"
+replay_speed = 0.0
+loop_replay = false
+
+[execution]
+mode = "paper"
+magic = 770001
+deviation_points = 30
+slippage_ticks = 1.0
+comment = "l2bot"
+starting_equity = 10000.0
+retries = 3
+
+[risk]
+# ============================== SAMPLING MODE ==============================
+# This file is set up to collect one week of trades across EVERY session so we
+# can find the ideal hour to trade. Once the hour table exists, put the chosen
+# session window back and re-enable the daily loss cap before sizing up.
+# ===========================================================================
+risk_per_trade_pct = 0.5   # used when fixed_lots = 0
+fixed_lots = 0.0           # 0 = size from risk_per_trade_pct; a number pins every order
+                           # start_paper.bat / start_live.bat ask for it, or --lots 0.01
+max_daily_loss_pct = 0.0   # SAMPLING: cap off so a bad morning cannot starve the
+                           # afternoon sample. Re-enable (e.g. 2.0) for live sizing.
+max_daily_trades = 0       # SAMPLING: 0 = unlimited. A daily cap would silently stop
+                           # trading the later sessions and bias the hour table.
+max_open_positions = 1
+cooldown_after_loss_s = 300   # 5 min after a loss, so a bad hour still samples but
+                              # does not chain losers back to back
+cooldown_after_trade_s = 180  # 3 min after *any* close: more fills per hour, enough
+                              # spacing that one burst cannot fill a whole session
+trade_days = "Mon,Tue,Wed,Thu,Fri"   # no weekend: spot gold is shut, the perp is not
+session_start_utc = ""        # SAMPLING: empty start/end = trade 24h, every IST hour.
+session_end_utc = ""          # Put "01:00"/"20:00" back once the hour is chosen.
+
+[martingale]
+enabled = false           # multiply the size after consecutive losses
+multiplier = 2.0          # next size = base size * multiplier ^ losses
+max_steps = 3             # stop growing after this many losses in a row
+
+[signal]
+levels = 5
+level_decay = 0.3
+smoothing = 0.15
+min_book_events = 40
+entry_score = 0.55      # user-tuned: lower bar so more trades qualify
+exit_score = 0.60      # the flip's bar, kept above entry_score
+exit_on_flip = true    # the safety net for the sessions that run with use_sl = false. It
+                       # cannot fire on a pullback: besides this score it also needs the
+                       # trade to be exit_min_loss_r (0.75R) down, so it only closes a
+                       # trade that is three quarters of the way to the stop it would
+                       # have had. With the stop on it is a second brake on a gap; with
+                       # the stop off it is the brake
+use_sl = false           # OFF for now: a 1.0σ stop sits INSIDE gold's chop, and even a
+                         # sell in a real downtrend was stopped out by the bounce. No
+                         # stop is sent to the broker. sl_distance still sizes the lot
+                         # and is the risk unit (R) that the exits and the trail measure
+                         # in. Re-enable only when the stop can go beyond the chop (a
+                         # wider σ, or the session high/low), never at a fixed 1.0σ
+use_tp = true            # false = no target is sent; only the stop and the time stop remain
+min_hold_s = 0.0         # nothing to protect from: there is no early exit to hold back
+max_hold_s = 600.0      # 2h held dead trades (e.g. #23) that gave back runs; 10 min backstop
+max_loss_r = 1.5         # with the broker stop off this is the only hard brake. It was
+                         # 1.0, the same price the removed stop sat at, so the trade
+                         # still died in the chop. 1.5R lets the bounce breathe; the
+                         # flip, the trend turn and the 600s time stop close sooner
+max_book_gap_s = 5.0     # skip entries on a stale/gappy feed
+                        # horizon to reach 1.5σ must not be cut at one; the stop and the
+                        # trail end a dead trade, and this only clears a position that
+                        # outlived its bracket (feed gap, stalled trail)
+cooldown_s = 30.0       # 10s allowed clustered entries on the same chop
+max_spread_ticks = 35   # recorded HL gold spread: median 10t, p99 30t; >35t is news/rollover.
+                        # Second line of defence behind the cost gate below: this one is
+                        # cheap to reason about (a quoted spread), the cost gate is the
+                        # one that actually decides whether the target can pay for it
+# -- bracket model: no chart timeframe, no ATR -----------------------------------
+# The horizon below is the knob that sets trade size in price terms: σ scales with the
+# square root of time, so target ≈ tp_sigma_mult x σ_1s x √horizon. A 60s horizon put
+# 2σ at $0.40-0.80; 600s puts it at $2-3. Nothing else needs a timeframe.
+vol_sample_s = 1.0       # σ sampling interval
+vol_window_s = 900       # stream history the σ estimate uses (>= the horizon)
+vol_min_buckets = 60     # 60 x 1s = about a minute of books before the first entry
+vol_horizon_s = 600      # the holding time the target is measured over: 10 minutes
+trend_lookback_s = 240    # 60s flipped to 'down' on pullbacks, 120s still wobbled; 240s holds the session regime
+trend_fast_s = 30         # short window must agree with the 240s trend
+trend_min_t = 1.0         # 2.0 still flat on gold's noisy 300ms microprice
+trend_smooth_s = 5.0      # bucket microprice into 5s to remove 300ms tick chatter
+trend_min_ticks = 5.0     # and the net move must be worth 5 ticks, not 2
+trend_min_samples = 12    # books needed in the window before a slope is measured (240s at 300ms = ~800)
+trend_use_flow = true     # taker flow (CVD) must not oppose the entry
+trend_flow_min = 0.0      # any taker flow opposing the side now vetoes the entry
+trend_flow_persist_s = 30  # recent flow must keep agreeing, not just the 240s average
+trend_flow_persist_min = 0.10
+trend_use_tape = true     # executed prices (1s VWAP) must not contradict the book slope
+trend_tape_min_prices = 8 # distinct per-second VWAPs before the tape answers at all
+require_trend_alignment = false  # rebuilt strategy: trend no longer vetoes entries
+                                 # layer 2 (liquidity vacuum + sweep) confirms instead
+toxicity_veto = false            # rebuilt strategy: layer 2 confirms instead
+# -- layer 2 confirmation: liquidity vacuum + sweep detection ---------------------
+require_vacuum = true            # thin side must be under vacuum_ratio of the other side
+vacuum_ratio = 0.6               # ask depth < 0.6 x bid depth for a buy (and vice versa)
+require_sweep = true             # touch price must have swept sweep_min_ticks in window
+sweep_window_s = 3.0             # seconds over which the sweep is measured
+sweep_min_ticks = 2.0            # ticks the touch must move in the trade direction
+layer2_min_score = 0.5           # 0.5 = at least one of vacuum/sweep confirms
+exit_on_rolling_r = false      # rebuilt strategy: keep exits simple
+entry_momentum_s = 0.0         # rebuilt strategy: layer 2 confirms entries now
+                               # one, so every hour still produces entries to compare
+entry_momentum_min_ticks = 15 # raised from 12 to require a stronger 5s push
+                              # and the score must not be fading; 0 in entry_momentum_s = off
+                              # after their push had already died. A loser 0.75R down
+                              # (exit_min_loss_r) whose 5s microprice move has turned
+                              # against it is closed instead of waiting for the stop
+# -- exit ladder ------------------------------------------------------------------
+# A trade ends in one of five ways, and none of them is a small pullback:
+#   1. stop (sent to the broker)     -1.0σ of risk, the distance the lot size was computed
+#                                    on. Not sent when use_sl = false; see 2
+#   2. book flip (safety net)        score >= exit_score against the trade, and the trade
+#                                    is exit_min_loss_r down, and it has not paid. That is
+#                                    the "no stop, no stuck trade" exit: with use_sl = false
+#                                    this is what ends a wrong trade, and it can only do so
+#                                    at three quarters of the risk unit it was sized on. A
+#                                    pullback of a tenth of an R never qualifies
+#   3. trail (engine-side close)     once +0.5R, the floor follows the best price, kept
+#                                    0.4R behind it: the first floor is +0.1R above the
+#                                    fill, which covers the spread, so a trade that ever
+#                                    ran that far cannot close red. From the 1.5R target
+#                                    the floor is at +1.1R. Measured in the 24/12-trade
+#                                    logs: trail exits fill 0.1-0.5R below the floor
+#                                    they were following (300ms polls plus the exit
+#                                    spread), so expect that gap, not the floor itself
+#   4. target (sent to the broker)   +1.5σ
+#   5. time stop                     max_hold_s, a backstop only
+# The momentum decay exit is on (5s / 20 ticks), but only for a trade already
+# exit_min_loss_r towards its stop: a 5-second wobble near the fill closes nothing.
+trail_start_r = 0.50   # lock profit earlier; winners still ran 0.8-1.6R in the log
+trail_r = 0.4          # 0.6 was wider than the new 0.5 start; keep floor inside the start
+exit_min_loss_r = 0.75 # the flip (and the decay, if it is ever switched back on) may only
+exit_flip_confirm_s = 2.0  # a turn has to hold this long before it closes the trade: a single
+exit_on_micro_reversal = false # rebuilt strategy: keep exits simple
+exit_micro_min_loss_r = 0.25   # caught early, but never on a hairline pullback
+                          # hard book is a wick, not a reversal, and a pullback that flips back
+                          # in under two seconds never exits it
+exit_flip_require_tape = true  # the book may spoof; taker prints still agreeing with the
+                              # position vetoes the flip, so a resting wall that is not backed
+                              # by executed flow cannot close a trade
+                              # close a position already 0.75R of the way to its stop. Running
+                              # without a stop? This is the number that caps the loss instead, so
+                              # lower it (0.5 takes half a risk unit in exchange for a faster exit)
+exit_on_trend_reversal = true  # the 120s slope actually turning against the position is
+                               # the primary exit on a no-stop book: it closes at the loss
+                               # below, which is looser than the flip's 0.75R so a genuine
+                               # reversal does not have to wait for the score too
+exit_trend_min_loss_r = 0.5    # and this is the number that does the work: every
+                               # losing trade in the 12-trade log left through it, between
+                               # 0.54R and 1.19R. 0.75 makes the reversal wait half a
+                               # risk unit longer, 0.35 cuts sooner and clips bounces
+tp_sigma_mult = 1.2    # lowered from 1.5: only 2 of 25 trades in the log reached 1.5R and
+                       # only 4 reached 1R, so the far target was rarely paid while the
+                       # trail did the exiting. Still above the 1.0σ stop.
+                       # The target = 1.2σ over the 600s horizon and scales with the tape.
+sl_sigma_mult = 1.0    # stop = 1.0σ: two thirds of the target, so a win pays 1.5 losses.
+                       # The old 3σ brake was wide because the flip exit, not the stop, was
+                       # doing the work; now the stop is the risk the target is paid for
+tp_cost_mult = 3.0     # and the target must clear 3x the round trip (spread + commission)
+                       # or there is no trade: a target that cannot pay the spread is not one
+sl_spread_mult = 2.0   # the stop is never tighter than 2 spreads, whatever σ says
+cost_extra_ticks = 1.0 # commission/slippage on top of the quoted spread, in ticks
+depth_mult = 3.0       # the stop also sits beyond 3 touch-sizes of adverse depth: where the
+                       # book's own liquidity is exhausted, not just where σ points, and
+                       # never beyond the target - a wider stop than target cannot pay
+weight_imbalance = 0.5
+weight_ofi = 0.3
+weight_microprice = 0.2
+
+# Every account in one file. Each block is keyed by what MT5 reports for the account:
+# its server name (Account -> server), its login, "server:login", or "default" for
+# any account not listed. The block that matches wins over auto-detection, and a
+# symbol the broker does not have fails loudly at connect.
+#   python -m bot symbols -c config.gold-perp.toml --set "XAUUSDT=GOLD"
+#   python -m bot symbols -c config.gold-perp.toml --account "XMGlobal-MT5 5"
+#
+# [mapping.default]
+# "XAUUSDT" = "XAUUSDm"
+#
+# [mapping."Exness-MT5Real8"]
+# "XAUUSDT" = "XAUUSD"
+#
+# [mapping."XMGlobal-MT5 5"]
+# "XAUUSDT" = "GOLD"
+[mapping]
+
+[logging]
+level = "INFO"
+trade_log = "logs/replay-gold-old_trades.csv"
+log_file = "logs/gold-perp.log"
+feed_log = "logs/gold-perp_feed.log"

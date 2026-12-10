@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>XAUUSD · Level 2</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="aurora" aria-hidden="true">
+      <span class="a1"></span><span class="a2"></span><span class="a3"></span>
+    </div>
+
+    <main class="shell">
+      <header class="topbar glass">
+        <div class="brand">
+          <div class="mark">Au</div>
+          <div class="brand-text">
+            <h1>XAUUSD <span class="soft">Level 2</span></h1>
+            <p>Order-book imbalance <span class="arrow">→</span> MT5 execution</p>
+          </div>
+        </div>
+
+        <div class="status">
+          <span class="dot" id="statusDot" data-state="idle"></span>
+          <span class="status-text" id="statusText">connecting…</span>
+          <span class="chip" id="modeChip">paper</span>
+          <span class="chip ghost" id="feedChip">feed —</span>
+        </div>
+
+        <button class="btn" id="toggleBtn" type="button">Start engine</button>
+      </header>
+
+      <nav class="tabbar" id="tabbar">
+        <button class="tab active" id="tabLive" type="button" data-view="live">Live desk</button>
+        <button class="tab" id="tabHistory" type="button" data-view="history">Trade history</button>
+        <button class="tab" id="tabSettings" type="button" data-view="settings">Settings</button>
+      </nav>
+
+      <div class="banner glass" id="banner" hidden></div>
+
+      <div class="view" id="viewLive">
+      <section class="glass toolbar" id="toolbar">
+        <label class="ctrl">
+          <span>Mode</span>
+          <select id="modeSelect" aria-label="Execution venue">
+            <option value="paper">Paper</option>
+            <option value="live">Live · MT5</option>
+          </select>
+        </label>
+
+        <label class="ctrl">
+          <span>Lot size</span>
+          <input
+            id="lotsInput"
+            type="number"
+            step="0.01"
+            min="0"
+            max="100"
+            inputmode="decimal"
+            placeholder="auto"
+            aria-label="Lot size per order, 0.01 steps, empty for auto"
+          />
+        </label>
+
+        <button class="btn danger" id="closeBtn" type="button" disabled>Close position</button>
+        <span class="ctrl-note" id="controlNote">paper · auto lots</span>
+      </section>
+
+      <section class="stats">
+        <article class="glass stat">
+          <span class="label">Equity</span>
+          <strong id="equity">—</strong>
+          <span class="delta" id="equityDelta">—</span>
+        </article>
+        <article class="glass stat">
+          <span class="label">Realised today</span>
+          <strong id="pnl">—</strong>
+          <span class="delta" id="tradesToday">—</span>
+        </article>
+        <article class="glass stat">
+          <span class="label">Regime</span>
+          <strong id="regime">—</strong>
+          <span class="delta" id="regimeDetail">—</span>
+        </article>
+        <article class="glass stat">
+          <span class="label">Book score</span>
+          <strong id="scoreValue">—</strong>
+          <span class="delta" id="scoreVerdict">waiting for depth</span>
+        </article>
+        <article class="glass stat broker-stat">
+          <span class="label">MT5 price</span>
+          <strong id="brokerPrice">—</strong>
+          <span class="delta" id="brokerBasis">MT5 fill vs signal mid</span>
+        </article>
+      </section>
+
+      <section class="grid">
+        <article class="glass panel book-panel">
+          <header class="panel-head">
+            <h2>Depth of market</h2>
+            <span class="muted" id="bookMeta">—</span>
+          </header>
+          <div class="ladder">
+            <div class="ladder-cols"><span>Price</span><span>Size</span></div>
+            <div class="side asks" id="asks"></div>
+            <div class="spread-band"><span id="spreadText">spread —</span></div>
+            <div class="side bids" id="bids"></div>
+          </div>
+        </article>
+
+        <article class="glass panel signal-panel">
+          <header class="panel-head">
+            <h2>Signal</h2>
+            <span class="pill" id="signalState">idle</span>
+          </header>
+
+          <div class="gauge">
+            <div class="gauge-track">
+              <span class="gauge-mid"></span>
+              <i id="needle"></i>
+            </div>
+            <div class="gauge-labels"><span>sell</span><span>neutral</span><span>buy</span></div>
+          </div>
+
+          <ul class="metrics">
+            <li>
+              <span>Imbalance</span>
+              <div class="cbar"><i id="barImb"></i></div>
+              <b id="valImb">—</b>
+            </li>
+            <li>
+              <span>Order flow</span>
+              <div class="cbar"><i id="barOfi"></i></div>
+              <b id="valOfi">—</b>
+            </li>
+            <li>
+              <span>Microprice</span>
+              <div class="cbar"><i id="barMic"></i></div>
+              <b id="valMic">—</b>
+            </li>
+          </ul>
+
+          <p class="hint" id="reason">Feed not started.</p>
+        </article>
+
+        <article class="glass panel pos-panel">
+          <header class="panel-head">
+            <h2>Position</h2>
+            <span class="pill" id="posState">flat</span>
+          </header>
+          <div class="pos-body" id="posBody">
+            <p class="empty">Flat — waiting for an edge.</p>
+          </div>
+        </article>
+
+        <article class="glass panel risk-panel">
+          <header class="panel-head">
+            <h2>Risk budget</h2>
+            <span class="pill" id="riskState">ok</span>
+          </header>
+
+          <div class="budget">
+            <div class="budget-head"><span>Daily loss budget</span><b id="budgetText">—</b></div>
+            <div class="budget-track"><i id="budgetFill"></i></div>
+          </div>
+
+          <dl class="kv">
+            <div><dt>Risk / trade</dt><dd id="riskPerTrade">—</dd></div>
+            <div><dt>Max daily loss</dt><dd id="riskMaxLoss">—</dd></div>
+            <div><dt>Trades today</dt><dd id="riskTrades">—</dd></div>
+            <div><dt>Spread cap</dt><dd id="riskSpread">—</dd></div>
+          </dl>
+          <p class="hint" id="riskNote">All limits clear.</p>
+        </article>
+
+        <article class="glass panel curve-panel">
+          <header class="panel-head">
+            <h2>Equity</h2>
+            <span class="muted" id="curveMeta">—</span>
+          </header>
+          <svg class="curve" id="curve" viewBox="0 0 600 170" preserveAspectRatio="none" role="img" aria-label="Equity curve">
+            <defs>
+              <linearGradient id="curveStroke" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#8b8ef7" />
+                <stop offset="55%" stop-color="#e9c67f" />
+                <stop offset="100%" stop-color="#5be0b3" />
+              </linearGradient>
+              <linearGradient id="curveFillGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="rgba(233,198,127,.32)" />
+                <stop offset="100%" stop-color="rgba(233,198,127,0)" />
+              </linearGradient>
+            </defs>
+            <path id="curveFill" d="" />
+            <path id="curveLine" d="" />
+          </svg>
+        </article>
+
+        <article class="glass panel layer2-panel">
+          <header class="panel-head">
+            <h2>Layer 2 confirmation</h2>
+            <span class="pill" id="layer2State">idle</span>
+          </header>
+          <ul class="metrics">
+            <li>
+              <span>Vacuum</span>
+              <div class="cbar"><i id="barVac"></i></div>
+              <b id="valVac">—</b>
+            </li>
+            <li>
+              <span>Sweep</span>
+              <div class="cbar"><i id="barSweep"></i></div>
+              <b id="valSweep">—</b>
+            </li>
+          </ul>
+          <dl class="kv">
+            <div><dt>Layer-2 score</dt><dd id="layer2Score">—</dd></div>
+            <div><dt>Minimum</dt><dd id="layer2Min">—</dd></div>
+          </dl>
+          <p class="hint" id="layer2Hint">Waiting for depth.</p>
+        </article>
+
+        <article class="glass panel activity-panel">
+          <header class="panel-head">
+            <h2>Activity</h2>
+            <span class="muted" id="engineMeta">—</span>
+          </header>
+          <ul class="events" id="events">
+            <li class="empty">No events yet.</li>
+          </ul>
+        </article>
+      </section>
+      </div>
+
+      <div class="view" id="viewHistory" hidden>
+        <section class="glass panel" id="historySummary">
+          <header class="panel-head">
+            <h2>Trade history</h2>
+            <span class="muted" id="historyMeta">—</span>
+          </header>
+          <div class="hist-stats" id="historyStats"></div>
+          <p class="hint" id="historyNote">No closed trades yet — the log fills as the bot flattens.</p>
+        </section>
+
+        <section class="glass panel history-table-panel">
+          <div class="hist-scroll">
+            <table class="hist-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Closed (UTC)</th>
+                  <th class="num">Entry (IST)</th>
+                  <th>Side</th>
+                  <th class="num">Lots</th>
+                  <th class="num col-entry">Entry</th>
+                  <th class="num">Exit</th>
+                  <th class="num">Hold</th>
+                  <th>Reason</th>
+                  <th class="num">R</th>
+                  <th class="num">PnL</th>
+                </tr>
+              </thead>
+              <tbody id="historyRows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="glass panel settings-panel" id="viewSettings" hidden>
+        <header class="panel-head">
+          <h2>Settings</h2>
+          <span class="muted" id="settingsMeta">—</span>
+        </header>
+        <p class="hint" id="settingsHint">
+          Gates marked <em>live</em> apply to the running engine immediately; the rest are
+          stored and used the next time it starts.
+        </p>
+        <div class="settings-body" id="settingsBody"></div>
+        <div class="settings-actions">
+          <button class="btn" id="settingsSave" type="button">Save settings</button>
+          <button class="btn ghost" id="settingsDiscard" type="button">Discard changes</button>
+          <span class="ctrl-note" id="settingsStatus"></span>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

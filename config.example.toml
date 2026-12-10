@@ -1,0 +1,108 @@
+# XAUUSD Level 2 bot - copy to config.toml and edit.
+# Unknown keys are rejected, so a typo fails loudly at startup.
+
+[symbol]
+name = "XAUUSD"
+broker_symbol = ""      # empty = auto-resolve against MT5 (GOLD, XAUUSDm, XAUUSD.a ...)
+tick_size = 0.01
+tick_value = 1.0        # account currency per tick per 1.0 lot (100oz * 0.01 = $1)
+lot_step = 0.01
+min_lot = 0.01
+max_lot = 5.0
+digits = 2
+
+[feed]
+# mt5      -> broker's own Depth of Market (free; often synthetic for XAUUSD)
+# databento-> live COMEX GC MBP-10 depth (real Level 2, needs DATABENTO_API_KEY)
+# csv      -> replay an LMAX / vendor export
+type = "mt5"
+depth = 10
+poll_interval_ms = 100
+csv_path = "data/sample_xauusd_l2.csv"
+replay_speed = 0.0      # 0 = as fast as possible
+loop_replay = false
+databento_dataset = "GLBX.MDP3"
+databento_schema = "mbp-10"
+databento_symbols = ["GC.c.0"]
+databento_stype = "continuous"
+databento_api_key_env = "DATABENTO_API_KEY"
+price_shift = 0.0
+
+[execution]
+mode = "paper"          # paper | live
+magic = 770001
+deviation_points = 30
+slippage_ticks = 1.0
+comment = "l2bot"
+starting_equity = 10000.0
+retries = 3
+
+[risk]
+risk_per_trade_pct = 0.5   # used when fixed_lots = 0
+fixed_lots = 0.0           # 0 = size from risk_per_trade_pct; a number pins every order
+max_daily_loss_pct = 2.0
+max_daily_trades = 20
+max_open_positions = 1
+cooldown_after_loss_s = 120
+cooldown_after_trade_s = 600   # seconds after any closed trade before the next entry (0 = off)
+trade_days = "Mon,Tue,Wed,Thu,Fri"   # empty = every day
+session_start_utc = "07:00"
+session_end_utc = "20:00"
+
+[martingale]
+enabled = false
+multiplier = 2.0
+max_steps = 3
+
+[signal]
+levels = 5
+level_decay = 0.3
+smoothing = 0.15
+min_book_events = 20
+entry_score = 0.35
+exit_score = 0.55        # the flip must be a stronger signal than the entry (entry_score)
+exit_on_flip = true      # safety net for the sessions that run without a stop. It also
+                         # needs the trade to be exit_min_loss_r down, so it cannot fire
+                         # on a pullback: it ends a wrong trade, it does not scratch one
+use_sl = true            # false = no stop is sent; the position exits on a book flip only
+use_tp = true            # false = no target is sent; only the stop and the time stop remain
+min_hold_s = 3.0         # only matters while exit_on_flip is on
+max_hold_s = 3600.0      # time stop, a backstop: 0 = no time stop
+cooldown_s = 5.0
+max_spread_ticks = 50
+# Brackets: σ of the stream scaled to the holding horizon (no bars, no ATR)
+vol_sample_s = 1.0       # σ sampling interval
+vol_window_s = 300       # stream history behind the σ estimate
+vol_min_buckets = 60     # sampled seconds needed before the first entry
+vol_horizon_s = 60       # expected holding time σ is scaled to
+trend_lookback_s = 60
+trend_use_flow = true     # taker flow (CVD) must not oppose the entry
+trend_use_tape = true     # executed prices (1s VWAP) must not contradict the book slope
+require_trend_alignment = false
+entry_momentum_s = 5.0         # entry must still be moving that way; 0 = off
+entry_momentum_min_ticks = 8   # ticks the microprice must cover over the window
+# The exit ladder: stop / flip / trail / target / time stop. Nothing closes on a wobble.
+trail_start_r = 0.75   # start trailing once the trade has run this many risk units
+trail_r = 0.6          # keep the exit floor this many R behind the best price (0 = off)
+exit_min_loss_r = 0.75 # flip/decay may only close a trade already this deep in the loss
+exit_flip_confirm_s = 0.0   # require a turn to hold this long before it closes (0 = first qualifying book)
+exit_flip_require_tape = false  # also require taker flow/tape to agree with the turn
+tp_sigma_mult = 2.0      # target = 2σ of the holding horizon
+tp_cost_mult = 3.0       # ... and it must clear this many round trips or no entry
+sl_sigma_mult = 1.2      # stop = 1.2σ: the brake, and under the target so the trade can pay
+sl_spread_mult = 2.0     # never tighter than this many spreads
+cost_extra_ticks = 1.0   # commission/slippage beyond the spread, in ticks
+depth_mult = 3.0         # ... nor inside this many touch-sizes of adverse depth
+weight_imbalance = 0.5
+weight_ofi = 0.3
+weight_microprice = 0.2
+
+# Signal instrument -> broker symbol per account, set by hand. Blocks are keyed by
+# the server name or login MT5 reports, "server:login", or "default".
+[mapping]
+# [mapping.default]
+# "xyz:GOLD" = "XAUUSD"
+
+[logging]
+level = "INFO"
+trade_log = "logs/trades.csv"

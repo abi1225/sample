@@ -1,0 +1,3 @@
+# Optional: live COMEX gold (GC) MBP-10 depth as the Level 2 signal source.
+# Only needed when feed.type = "databento".
+databento>=0.40
